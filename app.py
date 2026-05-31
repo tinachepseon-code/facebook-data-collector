@@ -7,81 +7,117 @@ import sqlite3
 
 app = Flask(__name__)
 
-# ============= FILE PATHS (GENERIC) =============
-POSTS_FILE = 'data/facebook_posts.csv'
-COMMENTS_FILE = 'data/facebook_comments.csv'
+# ============= FILE PATHS =============
+UNIFIED_FILE = 'data/facebook_unified.csv'
 SQLITE_DB = 'data/facebook_sqlite.db'
 
 # Ensure data directory exists
 os.makedirs('data', exist_ok=True)
 
-# ============= INITIALIZE CSV FILES =============
-if not os.path.exists(POSTS_FILE):
-    df_posts = pd.DataFrame(columns=[
-        'post_id', 'post_date', 'saved_at', 'raw_text', 'location', 'action_type', 
-        'people_mentioned', 'emotion', 'key_quote', 'image_url', 'source'
+# ============= INITIALIZE UNIFIED CSV =============
+if not os.path.exists(UNIFIED_FILE):
+    df_unified = pd.DataFrame(columns=[
+        'post_date', 'saved_at', 'raw_text', 'location', 'action_type',
+        'people_mentioned', 'key_quote', 'comment_count', 'comments', 
+        'commenters', 'image_url', 'source'
     ])
-    df_posts.to_csv(POSTS_FILE, index=False)
+    df_unified.to_csv(UNIFIED_FILE, index=False)
 
-if not os.path.exists(COMMENTS_FILE):
-    df_comments = pd.DataFrame(columns=[
-        'post_id', 'commenter_name', 'comment_text', 'comment_date', 'sentiment'
-    ])
-    df_comments.to_csv(COMMENTS_FILE, index=False)
-
-# ============= DATE EXTRACTION FUNCTIONS =============
+# ============= ENHANCED DATE EXTRACTION FUNCTIONS =============
 
 def convert_facebook_date_to_iso(date_str):
     """Convert ANY Facebook date format to ISO format YYYY-MM-DD HH:MM:SS"""
-    date_str = date_str.strip()
+    date_str = date_str.strip().lower()
     now = datetime.now()
     
-    # FORMAT 1: "2 hours ago", "45 minutes ago"
-    ago_pattern = r'(\d+)\s+(hour|hours|minute|minutes|day|days)\s+ago'
+    # FORMAT 1: "1 min ago", "2 minutes ago", "3h ago", "4 hours ago", "5d ago", "6 days ago"
+    ago_pattern = r'(\d+)\s+(min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago'
     match = re.search(ago_pattern, date_str, re.IGNORECASE)
     if match:
         number = int(match.group(1))
         unit = match.group(2).lower()
-        if 'hour' in unit:
-            result = now - timedelta(hours=number)
-        elif 'minute' in unit:
+        if unit in ['min', 'mins', 'minute', 'minutes']:
             result = now - timedelta(minutes=number)
-        elif 'day' in unit:
+        elif unit in ['h', 'hr', 'hrs', 'hour', 'hours']:
+            result = now - timedelta(hours=number)
+        elif unit in ['d', 'day', 'days']:
             result = now - timedelta(days=number)
         else:
             result = now
         return result.strftime('%Y-%m-%d %H:%M:%S')
     
     # FORMAT 2: "just now"
-    if 'just now' in date_str.lower():
+    if 'just now' in date_str:
         return now.strftime('%Y-%m-%d %H:%M:%S')
     
-    # FORMAT 3: "Yesterday at 5:40 AM"
-    yesterday_pattern = r'Yesterday at (\d+):(\d+) (AM|PM)'
-    match = re.search(yesterday_pattern, date_str, re.IGNORECASE)
+    # FORMAT 3: "now"
+    if date_str == 'now':
+        return now.strftime('%Y-%m-%d %H:%M:%S')
+    
+    # FORMAT 4: "today at 5:40 am"
+    today_pattern = r'today at (\d+):(\d+) (am|pm)'
+    match = re.search(today_pattern, date_str)
     if match:
         hour = int(match.group(1))
         minute = int(match.group(2))
-        ampm = match.group(3).upper()
-        if ampm == 'PM' and hour != 12:
+        ampm = match.group(3)
+        if ampm == 'pm' and hour != 12:
             hour += 12
-        elif ampm == 'AM' and hour == 12:
+        elif ampm == 'am' and hour == 12:
+            hour = 0
+        result = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        return result.strftime('%Y-%m-%d %H:%M:%S')
+    
+    # FORMAT 5: "yesterday at 5:40 am"
+    yesterday_pattern = r'yesterday at (\d+):(\d+) (am|pm)'
+    match = re.search(yesterday_pattern, date_str)
+    if match:
+        hour = int(match.group(1))
+        minute = int(match.group(2))
+        ampm = match.group(3)
+        if ampm == 'pm' and hour != 12:
+            hour += 12
+        elif ampm == 'am' and hour == 12:
+            hour = 0
+        yesterday = now - timedelta(days=1)
+        result = yesterday.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        return result.strftime('%Y-%m-%d %H:%M:%S')
+    
+    # FORMAT 6: "yesterday" (no time)
+    if 'yesterday' in date_str and 'at' not in date_str:
+        yesterday = now - timedelta(days=1)
+        return yesterday.strftime('%Y-%m-%d') + ' 12:00:00'
+    
+    # FORMAT 7: "today" (no time)
+    if 'today' in date_str and 'at' not in date_str:
+        return now.strftime('%Y-%m-%d') + ' 12:00:00'
+    
+    # FORMAT 8: "Yesterday at 5:40 AM" (capitalized)
+    yesterday_pattern2 = r'yesterday at (\d+):(\d+) (am|pm)'
+    match = re.search(yesterday_pattern2, date_str, re.IGNORECASE)
+    if match:
+        hour = int(match.group(1))
+        minute = int(match.group(2))
+        ampm = match.group(3).lower()
+        if ampm == 'pm' and hour != 12:
+            hour += 12
+        elif ampm == 'am' and hour == 12:
             hour = 0
         yesterday = now - timedelta(days=1)
         result = yesterday.replace(hour=hour, minute=minute, second=0)
         return result.strftime('%Y-%m-%d %H:%M:%S')
     
-    # FORMAT 4: "Friday at 2:30 PM"
-    day_pattern = r'(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) at (\d+):(\d+) (AM|PM)'
-    match = re.search(day_pattern, date_str, re.IGNORECASE)
+    # FORMAT 9: "Friday at 2:30 PM"
+    day_pattern = r'(monday|tuesday|wednesday|thursday|friday|saturday|sunday) at (\d+):(\d+) (am|pm)'
+    match = re.search(day_pattern, date_str)
     if match:
-        day_name = match.group(1).lower()
+        day_name = match.group(1)
         hour = int(match.group(2))
         minute = int(match.group(3))
-        ampm = match.group(4).upper()
-        if ampm == 'PM' and hour != 12:
+        ampm = match.group(4)
+        if ampm == 'pm' and hour != 12:
             hour += 12
-        elif ampm == 'AM' and hour == 12:
+        elif ampm == 'am' and hour == 12:
             hour = 0
         day_map = {'monday':0, 'tuesday':1, 'wednesday':2, 'thursday':3, 'friday':4, 'saturday':5, 'sunday':6}
         target_weekday = day_map.get(day_name, 0)
@@ -90,26 +126,26 @@ def convert_facebook_date_to_iso(date_str):
         if days_ago <= 0:
             days_ago += 7
         result_date = now - timedelta(days=days_ago)
-        result = result_date.replace(hour=hour, minute=minute, second=0)
+        result = result_date.replace(hour=hour, minute=minute, second=0, microsecond=0)
         return result.strftime('%Y-%m-%d %H:%M:%S')
     
-    # FORMAT 5: Full date "April 28 at 5:40 AM"
+    # FORMAT 10: "April 28 at 5:40 AM"
     month_map = {
         'january': '01', 'february': '02', 'march': '03', 'april': '04',
         'may': '05', 'june': '06', 'july': '07', 'august': '08',
         'september': '09', 'october': '10', 'november': '11', 'december': '12'
     }
-    pattern = r'([A-Za-z]+) (\d+)(?:st|nd|rd|th)? at (\d+):(\d+) (AM|PM)'
-    match = re.search(pattern, date_str, re.IGNORECASE)
+    pattern = r'([a-z]+) (\d+)(?:st|nd|rd|th)? at (\d+):(\d+) (am|pm)'
+    match = re.search(pattern, date_str)
     if match:
-        month_name = match.group(1).lower()
+        month_name = match.group(1)
         day = int(match.group(2))
         hour = int(match.group(3))
         minute = int(match.group(4))
-        ampm = match.group(5).upper()
-        if ampm == 'PM' and hour != 12:
+        ampm = match.group(5)
+        if ampm == 'pm' and hour != 12:
             hour += 12
-        elif ampm == 'AM' and hour == 12:
+        elif ampm == 'am' and hour == 12:
             hour = 0
         month = month_map.get(month_name, '01')
         year = now.year
@@ -121,11 +157,11 @@ def convert_facebook_date_to_iso(date_str):
         except ValueError:
             pass
     
-    # FORMAT 6: Simple date "May 11"
-    simple_pattern = r'([A-Za-z]+) (\d+)'
+    # FORMAT 11: Simple date "May 11"
+    simple_pattern = r'([a-z]+) (\d+)'
     match = re.search(simple_pattern, date_str)
-    if match and 'at' not in date_str.lower():
-        month_name = match.group(1).lower()
+    if match and 'at' not in date_str:
+        month_name = match.group(1)
         day = int(match.group(2))
         month = month_map.get(month_name, '01')
         year = now.year
@@ -136,51 +172,130 @@ def convert_facebook_date_to_iso(date_str):
             return result_date.strftime('%Y-%m-%d %H:%M:%S')
         except ValueError:
             pass
+    
+    # FORMAT 12: Already ISO format
+    iso_pattern = r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}'
+    if re.match(iso_pattern, date_str):
+        return date_str
+    
+    # FORMAT 13: "2h" (just hours, no "ago")
+    short_hour_pattern = r'^(\d+)h$'
+    match = re.search(short_hour_pattern, date_str)
+    if match:
+        hours = int(match.group(1))
+        result = now - timedelta(hours=hours)
+        return result.strftime('%Y-%m-%d %H:%M:%S')
+    
+    # FORMAT 14: "2d" (just days, no "ago")
+    short_day_pattern = r'^(\d+)d$'
+    match = re.search(short_day_pattern, date_str)
+    if match:
+        days = int(match.group(1))
+        result = now - timedelta(days=days)
+        return result.strftime('%Y-%m-%d %H:%M:%S')
+    
     return None
 
 def extract_facebook_date_line_based(raw_text):
     """Extract date from first few lines (fast)"""
     lines = raw_text.split('\n')
-    for i in range(min(5, len(lines))):
+    for i in range(min(8, len(lines))):
         line = lines[i].strip()
-        if re.match(r'^(\d+)(h|d|m|hr|min)$', line, re.IGNORECASE):
-            return convert_facebook_date_to_iso(line)
-        if 'yesterday' in line.lower():
-            return convert_facebook_date_to_iso(line)
-        if 'just now' in line.lower() or line.lower() == 'now':
-            return convert_facebook_date_to_iso('just now')
-        ago_match = re.search(r'(\d+)\s+(hours?|days?|minutes?)\s+ago', line, re.IGNORECASE)
+        
+        # Check for "1 min ago", "2h ago", "3 days ago" patterns
+        ago_match = re.search(r'(\d+)\s+(min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago', line, re.IGNORECASE)
         if ago_match:
             return convert_facebook_date_to_iso(ago_match.group(0))
+        
+        # Check for "2h" (just hours)
+        short_hour = re.match(r'^(\d+)h$', line, re.IGNORECASE)
+        if short_hour:
+            return convert_facebook_date_to_iso(line)
+        
+        # Check for "2d" (just days)
+        short_day = re.match(r'^(\d+)d$', line, re.IGNORECASE)
+        if short_day:
+            return convert_facebook_date_to_iso(line)
+        
+        # Check for "today at"
+        if 'today at' in line.lower():
+            return convert_facebook_date_to_iso(line)
+        
+        # Check for "yesterday at"
+        if 'yesterday at' in line.lower():
+            return convert_facebook_date_to_iso(line)
+        
+        if 'yesterday' in line.lower():
+            return convert_facebook_date_to_iso('yesterday')
+        
+        if 'today' in line.lower():
+            return convert_facebook_date_to_iso('today')
+        
+        if 'just now' in line.lower() or line.lower() == 'now':
+            return convert_facebook_date_to_iso('just now')
+        
+        # Check for "Friday at 2:30 PM"
+        day_at_pattern = re.search(r'(monday|tuesday|wednesday|thursday|friday|saturday|sunday) at \d+:\d+ (am|pm)', line, re.IGNORECASE)
+        if day_at_pattern:
+            return convert_facebook_date_to_iso(day_at_pattern.group(0))
+        
+        # Check for "April 28 at 5:40 AM"
+        month_at_pattern = re.search(r'([a-z]+) \d+(?:st|nd|rd|th)? at \d+:\d+ (am|pm)', line, re.IGNORECASE)
+        if month_at_pattern:
+            return convert_facebook_date_to_iso(month_at_pattern.group(0))
+        
+        # Check for "May 11" (simple date)
+        simple_date = re.search(r'([a-z]+) \d+', line, re.IGNORECASE)
+        if simple_date and 'at' not in line.lower():
+            return convert_facebook_date_to_iso(simple_date.group(0))
+    
     return None
 
 def extract_facebook_date(raw_text):
     line_date = extract_facebook_date_line_based(raw_text)
     if line_date:
         return line_date
+    
     # Full text fallback patterns
-    ago_pattern = r'(\d+)\s+(hours?|minutes?|days?)\s+ago'
+    ago_pattern = r'(\d+)\s+(min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)\s+ago'
     match = re.search(ago_pattern, raw_text, re.IGNORECASE)
     if match:
         return convert_facebook_date_to_iso(match.group(0))
+    
     if 'just now' in raw_text.lower():
         return convert_facebook_date_to_iso('just now')
-    yesterday_pattern = r'Yesterday at \d+:\d+ (?:AM|PM)'
-    match = re.search(yesterday_pattern, raw_text, re.IGNORECASE)
-    if match:
-        return convert_facebook_date_to_iso(match.group(0))
-    day_pattern = r'(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) at \d+:\d+ (?:AM|PM)'
+    
+    if 'today at' in raw_text.lower():
+        today_match = re.search(r'today at \d+:\d+ (am|pm)', raw_text, re.IGNORECASE)
+        if today_match:
+            return convert_facebook_date_to_iso(today_match.group(0))
+    
+    if 'yesterday at' in raw_text.lower():
+        yesterday_match = re.search(r'yesterday at \d+:\d+ (am|pm)', raw_text, re.IGNORECASE)
+        if yesterday_match:
+            return convert_facebook_date_to_iso(yesterday_match.group(0))
+    
+    if 'yesterday' in raw_text.lower():
+        return convert_facebook_date_to_iso('yesterday')
+    
+    if 'today' in raw_text.lower():
+        return convert_facebook_date_to_iso('today')
+    
+    day_pattern = r'(monday|tuesday|wednesday|thursday|friday|saturday|sunday) at \d+:\d+ (am|pm)'
     match = re.search(day_pattern, raw_text, re.IGNORECASE)
     if match:
         return convert_facebook_date_to_iso(match.group(0))
-    date_pattern = r'([A-Za-z]+ \d+(?:st|nd|rd|th)? at \d+:\d+ (?:AM|PM))'
+    
+    date_pattern = r'([a-z]+ \d+(?:st|nd|rd|th)? at \d+:\d+ (am|pm))'
     match = re.search(date_pattern, raw_text, re.IGNORECASE)
     if match:
         return convert_facebook_date_to_iso(match.group(1))
-    simple_pattern = r'([A-Za-z]+ \d+)'
+    
+    simple_pattern = r'([a-z]+ \d+)'
     match = re.search(simple_pattern, raw_text, re.IGNORECASE)
     if match and 'at' not in match.group(0):
         return convert_facebook_date_to_iso(match.group(1))
+    
     return None
 
 def extract_source(raw_text):
@@ -237,7 +352,8 @@ def init_keywords_table():
     if count == 0:
         default_keywords = ['roads', 'water', 'funeral', 'church', 'fundraising', 
                            'environment', 'education', 'health', 'sports', 'business',
-                           'meeting', 'wedding', 'graduation', 'conference', 'workshop']
+                           'meeting', 'wedding', 'graduation', 'conference', 'workshop',
+                           'birthday', 'thanksgiving', 'election', 'campaign']
         for kw in default_keywords:
             cursor.execute('INSERT OR IGNORE INTO tracked_keywords (keyword, created_at) VALUES (?, ?)',
                           (kw, datetime.now().isoformat()))
@@ -263,7 +379,7 @@ def extract_info_from_post(raw_text):
     locations = []
     location_keywords = ['kirobon', 'tulwet', 'ngata', 'sumeek', 'nyaituga', 
                          'ogilgei', 'chepseon', 'kapchemusar', 'roret', 
-                         'mosop', 'salgaa', 'lelechwet']
+                         'mosop', 'salgaa', 'lelechwet', 'rongai', 'rongai constituency']
     for loc in location_keywords:
         if loc in raw_text_lower:
             locations.append(loc.capitalize())
@@ -339,14 +455,14 @@ def debug_date():
     line_date = extract_facebook_date_line_based(raw_text)
     regex_date = extract_facebook_date(raw_text)
     lines = raw_text.split('\n')
-    first_few_lines = '\n'.join(lines[:5])
+    first_few_lines = '\n'.join(lines[:8])
     return jsonify({
-        'raw_text_preview': first_few_lines[:500],
+        'raw_text_preview': first_few_lines[:800],
         'line_based_extraction': line_date,
         'regex_extraction': regex_date,
         'extracted_date': regex_date,
         'date_found': regex_date is not None,
-        'hint': 'Facebook dates look like "14h", "Yesterday", or "April 28 at 5:40 AM"'
+        'hint': 'Facebook dates look like "1 min ago", "2h ago", "Today at 5:40 AM", "Yesterday", "April 28 at 5:40 AM"'
     })
 
 @app.route('/api/keywords', methods=['GET'])
@@ -394,44 +510,41 @@ def save_post_unified():
     raw_text = data.get('post_text', '')
     if not raw_text:
         return jsonify({'error': 'No post text provided'}), 400
+    
     post_date = extract_facebook_date(raw_text)
     if post_date is None:
         post_date = ''
+    
     source = extract_source(raw_text)
     extracted = extract_info_from_post(raw_text)
-    df_posts = pd.read_csv(POSTS_FILE)
-    post_id = len(df_posts)
-    new_post = pd.DataFrame([{
-        'post_id': post_id,
-        'post_date': post_date,
+    comments = extract_comments_from_raw_text(raw_text, 0)
+    
+    # Prepare unified row (post + all comments in one)
+    all_comments_text = ' | '.join([c['comment_text'] for c in comments]) if comments else ''
+    all_commenters = ' | '.join([c['commenter_name'] for c in comments]) if comments else ''
+    comment_count = len(comments) if comments else 0
+    
+    unified_row = {
+        'post_date': post_date if post_date else '❌ Not detected',
         'saved_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'raw_text': raw_text[:3000],
         'location': extracted['locations'],
         'action_type': extracted['action_type'],
         'people_mentioned': extracted['people_mentioned'],
-        'emotion': '',
         'key_quote': extracted['key_quote'],
+        'comment_count': comment_count,
+        'comments': all_comments_text,
+        'commenters': all_commenters,
         'image_url': data.get('image_url', ''),
         'source': source
-    }])
-    df_posts = pd.concat([df_posts, new_post], ignore_index=True)
-    df_posts.to_csv(POSTS_FILE, index=False)
-    comments = extract_comments_from_raw_text(raw_text, post_id)
-    comments_saved = 0
-    if comments:
-        df_comments = pd.read_csv(COMMENTS_FILE)
-        for comment in comments:
-            new_comment = pd.DataFrame([{
-                'post_id': post_id,
-                'commenter_name': comment['commenter_name'],
-                'comment_text': comment['comment_text'],
-                'comment_date': comment['comment_date'],
-                'sentiment': comment['sentiment']
-            }])
-            df_comments = pd.concat([df_comments, new_comment], ignore_index=True)
-        df_comments.to_csv(COMMENTS_FILE, index=False)
-        comments_saved = len(comments)
-    sqlite_post_id = None
+    }
+    
+    # Load or create unified CSV
+    df_unified = pd.read_csv(UNIFIED_FILE) if os.path.exists(UNIFIED_FILE) else pd.DataFrame(columns=list(unified_row.keys()))
+    df_unified = pd.concat([df_unified, pd.DataFrame([unified_row])], ignore_index=True)
+    df_unified.to_csv(UNIFIED_FILE, index=False)
+    
+    # Also save to SQLite for backwards compatibility
     try:
         conn = sqlite3.connect(SQLITE_DB)
         cursor = conn.cursor()
@@ -440,79 +553,90 @@ def save_post_unified():
                 post_date, saved_at, raw_text, location, 
                 action_type, people_mentioned, key_quote, source
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            post_date if post_date else None,
-            datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            raw_text[:3000],
-            extracted['locations'],
-            extracted['action_type'],
-            extracted['people_mentioned'],
-            extracted['key_quote'],
-            source
-        ))
+        ''', (post_date if post_date else None, datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+              raw_text[:3000], extracted['locations'], extracted['action_type'],
+              extracted['people_mentioned'], extracted['key_quote'], source))
         sqlite_post_id = cursor.lastrowid
         for comment in comments:
             cursor.execute('''
                 INSERT INTO fb_comments (post_id, commenter_name, comment_text, comment_date, sentiment)
                 VALUES (?, ?, ?, ?, ?)
-            ''', (sqlite_post_id, comment['commenter_name'], comment['comment_text'], comment['comment_date'], comment['sentiment']))
+            ''', (sqlite_post_id, comment['commenter_name'], comment['comment_text'], 
+                  comment['comment_date'], comment['sentiment']))
         conn.commit()
         conn.close()
     except Exception as e:
         print(f"SQLite save error: {e}")
+    
     return jsonify({
-        'message': 'Post saved to both CSV and SQLite',
+        'message': 'Post saved to unified CSV',
         'extracted': extracted,
         'post_date': post_date if post_date else '❌ Not detected',
-        'comments_found': comments_saved,
-        'total_posts': len(df_posts),
-        'sqlite_id': sqlite_post_id
+        'comments_found': comment_count,
+        'total_posts': len(df_unified)
     })
 
-@app.route('/get_posts', methods=['GET'])
-def get_posts():
-    df_posts = pd.read_csv(POSTS_FILE)
-    df_posts = df_posts.fillna('')
-    return jsonify(df_posts.to_dict(orient='records'))
-
-@app.route('/get_comments', methods=['GET'])
-def get_comments():
-    if os.path.exists(COMMENTS_FILE):
-        df_comments = pd.read_csv(COMMENTS_FILE)
-        df_comments = df_comments.fillna('')
-        return jsonify(df_comments.to_dict(orient='records'))
+@app.route('/get_unified_posts', methods=['GET'])
+def get_unified_posts():
+    """Get all posts from unified CSV"""
+    if os.path.exists(UNIFIED_FILE):
+        df_unified = pd.read_csv(UNIFIED_FILE)
+        df_unified = df_unified.fillna('')
+        return jsonify(df_unified.to_dict(orient='records'))
     return jsonify([])
 
-@app.route('/get_posts_sqlite', methods=['GET'])
-def get_posts_sqlite():
-    conn = sqlite3.connect(SQLITE_DB)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    cursor.execute('SELECT * FROM fb_posts ORDER BY id DESC')
-    posts = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-    return jsonify(posts)
+@app.route('/filter_by_date', methods=['POST'])
+def filter_by_date():
+    """Filter posts by date range"""
+    data = request.json
+    start_date = data.get('start_date')
+    end_date = data.get('end_date')
+    
+    if not start_date or not end_date:
+        return jsonify({'error': 'Provide start_date and end_date'}), 400
+    
+    if not os.path.exists(UNIFIED_FILE):
+        return jsonify({'posts': [], 'total_posts': 0, 'message': 'No data yet'})
+    
+    df = pd.read_csv(UNIFIED_FILE)
+    
+    # Filter by date (simple string comparison works with YYYY-MM-DD format)
+    filtered = df[(df['post_date'] >= start_date) & (df['post_date'] <= end_date)]
+    
+    return jsonify({
+        'total_posts': len(filtered),
+        'start_date': start_date,
+        'end_date': end_date,
+        'posts': filtered.fillna('').to_dict(orient='records')
+    })
 
-@app.route('/sqlite_stats', methods=['GET'])
-def sqlite_stats():
-    conn = sqlite3.connect(SQLITE_DB)
-    cursor = conn.cursor()
-    cursor.execute('SELECT COUNT(*) FROM fb_posts')
-    post_count = cursor.fetchone()[0]
-    cursor.execute('SELECT COUNT(*) FROM fb_comments')
-    comment_count = cursor.fetchone()[0]
-    conn.close()
-    return jsonify({'total_posts': post_count, 'total_comments': comment_count})
+@app.route('/export_unified_csv', methods=['GET'])
+def export_unified_csv():
+    if os.path.exists(UNIFIED_FILE):
+        return send_file(UNIFIED_FILE, as_attachment=True, download_name='facebook_unified.csv')
+    return jsonify({'error': 'No data file yet'}), 404
 
-@app.route('/export_posts_csv', methods=['GET'])
-def export_posts_csv():
-    return send_file(POSTS_FILE, as_attachment=True, download_name='facebook_posts.csv')
-
-@app.route('/export_comments_csv', methods=['GET'])
-def export_comments_csv():
-    if os.path.exists(COMMENTS_FILE):
-        return send_file(COMMENTS_FILE, as_attachment=True, download_name='facebook_comments.csv')
-    return jsonify({'error': 'No comments file yet'}), 404
+@app.route('/stats', methods=['GET'])
+def get_stats():
+    """Get statistics from unified CSV"""
+    if not os.path.exists(UNIFIED_FILE):
+        return jsonify({'total_posts': 0, 'action_counts': {}, 'dates_found': 0, 'dates_missing': 0})
+    
+    df = pd.read_csv(UNIFIED_FILE)
+    
+    # Count action types
+    action_counts = df['action_type'].value_counts().to_dict()
+    
+    # Count dates
+    has_date = df[df['post_date'] != '❌ Not detected'].shape[0]
+    no_date = df[df['post_date'] == '❌ Not detected'].shape[0]
+    
+    return jsonify({
+        'total_posts': len(df),
+        'action_counts': action_counts,
+        'dates_found': has_date,
+        'dates_missing': no_date
+    })
 
 @app.route('/extract_from_text', methods=['POST'])
 def extract_from_text():
@@ -534,38 +658,9 @@ def extract_from_text():
         'comments': comments
     })
 
-@app.route('/test_date_extraction', methods=['POST'])
-def test_date_extraction():
-    data = request.json
-    raw_text = data.get('post_text', '')
-    if not raw_text:
-        return jsonify({'error': 'No text provided'}), 400
-    lines = raw_text.split('\n')
-    result = {
-        'first_5_lines': lines[:5],
-        'line_based_extraction': extract_facebook_date_line_based(raw_text),
-        'regex_extraction': extract_facebook_date(raw_text),
-        'raw_text_length': len(raw_text),
-        'success': extract_facebook_date(raw_text) is not None
-    }
-    return jsonify(result)
-
-
-@app.route('/force-refresh')
-def force_refresh():
-    import os
-    template_path = os.path.join('templates', 'index.html')
-    if os.path.exists(template_path):
-        with open(template_path, 'r') as f:
-            content = f.read()
-        # Check if new footer exists
-        if 'Moses Kipkorir Cheruiyot' in content:
-            return '✅ New template detected! Your name is in the file. Clear your browser cache.'
-        else:
-            return '❌ Old template still on server. Force redeploy needed.'
-    return 'Template not found'
-
 if __name__ == '__main__':
-    print("🚀 Starting Facebook Data Collector...")
+    print("🚀 Starting Facebook Data Collector (Enhanced Date Parsing)...")
     print("📍 http://127.0.0.1:5000/")
+    print("📁 Data saved to: data/facebook_unified.csv")
+    print("📅 Now supports: '1 min ago', 'today at', 'yesterday at', '2h ago', 'May 11' and more")
     app.run(debug=True)

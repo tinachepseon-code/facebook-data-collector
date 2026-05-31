@@ -3,41 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Facebook Post Extractor - CSV Export Tool</title>
+    <title>Facebook Post Extractor - Unified CSV</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
     <div class="container">
-        <!-- Header -->
         <div class="header-bar">
             <div>
                 <h1>📘 Facebook Post Extractor</h1>
-                <p class="subtitle">Extract dates, locations, people, actions & comments – save <strong>CSV</strong>file to your computer</p>
+                <p class="subtitle">Unified CSV — Posts and comments in ONE file</p>
             </div>
         </div>
         
-        <!-- Under Construction Banner -->
-        <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border-left: 4px solid #f59e0b; padding: 10px 16px; margin-bottom: 20px; border-radius: 8px; display: flex; align-items: center; gap: 12px;">
-            
-        </div>
-        
-        <!-- Helpful Info Banner -->
-        <div class="info-banner" style="background: #e6f7ff; border-left: 4px solid #1890ff; padding: 12px; margin-bottom: 20px; border-radius: 8px; display: flex; gap: 12px;">
-            <div style="font-size: 24px;">💡</div>
-            <div>
-                <strong>📌 How to get the best results:</strong><br>
-                ✅ Copy the <strong>entire Facebook post</strong> including the author name, date/time, and all comments<br>
-                ✅ The tool automatically extracts: <strong>📅 Date & Time</strong> | <strong>📍 Locations</strong> | <strong>👥 People mentioned</strong> | <strong>💬 All comments</strong> | <strong>🏷️ Action type</strong><br>
-                ✅ Works best when you paste the full post <strong>exactly as it appears on Facebook</strong>
+        <div class="info-banner">
+            <div class="info-banner-icon">💡</div>
+            <div class="info-banner-content">
+                <strong>📌 Date formats supported:</strong><br>
+                ✅ "1 min ago", "2 hours ago", "3 days ago"<br>
+                ✅ "Today at 5:40 AM", "Yesterday at 2:30 PM"<br>
+                ✅ "Friday at 9:00 AM", "April 28 at 5:40 AM"<br>
+                ✅ "Yesterday", "Today", "May 11"
             </div>
         </div>
         
-        <div id="lastPostInfo" class="last-post-info"></div>
-        
-        <!-- Input Section -->
         <div class="input-section">
             <h3>📝 Paste a Facebook post</h3>
-            <textarea id="postText" rows="6" placeholder="Paste the entire Facebook post here...&#10;Example:&#10;Moses Kipkorir&#10;2h ago ·&#10;Great news from our community..."></textarea>
+            <textarea id="postText" rows="6" placeholder="Paste the entire Facebook post here..."></textarea>
             
             <div class="image-url-section">
                 <label>🖼️ Image URL (optional):</label>
@@ -49,105 +40,119 @@
                     <button id="selectFolderBtn" class="btn-secondary" style="background: #48bb78; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer;">📁 Select Save Folder</button>
                     <span id="folderStatus" style="font-size: 13px; color: #666;">No folder selected</span>
                 </div>
-                <p style="font-size: 11px; color: #888; margin-top: 8px; margin-bottom: 0;">💡 All data stays on your computer. Choose a folder where <strong>facebook_posts.csv</strong> and <strong>facebook_comments.csv</strong> will be stored.</p>
+                <p style="font-size: 11px; color: #888; margin-top: 8px; margin-bottom: 0;">💡 Your folder is remembered across page refreshes. Saves to <strong>facebook_unified.csv</strong></p>
             </div>
             
-            <div class="button-group" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
-                <button id="saveBtn" class="btn-primary" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer;">💾 Save Post to Your Computer</button>
-                <button id="debugBtn" class="btn-secondary" style="background: #6c5ce7; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer;">🔍 Test Date Extraction</button>
-                <button id="testDateBtn" class="btn-secondary" style="background: #9b59b6; color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer;">🧪 Advanced Date Test</button>
+            <div class="button-group">
+                <button id="saveBtn" class="btn-primary">💾 Save Post (Unified CSV)</button>
+                <button id="debugBtn" class="btn-secondary">🔍 Test Date Extraction</button>
             </div>
             <div id="result"></div>
         </div>
         
-        <!-- Keyword Manager Section -->
-        <div class="keyword-manager" style="background: white; border-radius: 16px; padding: 20px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
-            <h3 style="margin-bottom: 16px;">🏷️ Tracked Keywords (for action detection)</h3>
-            <div class="keyword-input-group" style="display: flex; gap: 10px; margin-bottom: 16px;">
-                <input type="text" id="newKeyword" placeholder="e.g., football, meeting, wedding" class="keyword-input" style="flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 8px;">
-                <button id="addKeywordBtn" class="btn-small" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer;">➕ Add Keyword</button>
+        <div class="keyword-manager">
+            <h3>🏷️ Tracked Keywords (for action detection)</h3>
+            <div class="keyword-input-group">
+                <input type="text" id="newKeyword" placeholder="e.g., football, meeting, wedding" class="keyword-input">
+                <button id="addKeywordBtn" class="btn-small">➕ Add Keyword</button>
             </div>
-            <div id="keywordTags" class="keyword-tags" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; min-height: 50px;">
+            <div id="keywordTags" class="keyword-tags">
                 <p style="color: #999; font-size: 13px;">Loading keywords...</p>
             </div>
-            <p class="keyword-hint" style="font-size: 12px; color: #666; margin-top: 8px;">💡 When a keyword appears in a post, it becomes the <strong>action_type</strong>. Click ❌ to remove.</p>
         </div>
         
-        <!-- Statistics Section -->
-        <div class="stats-section" style="background: white; border-radius: 16px; padding: 20px; margin-bottom: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
-            <h3 style="margin-bottom: 16px;">📈 Your Statistics</h3>
+        <div class="stats-section">
+            <h3>📈 Your Statistics</h3>
             <div id="stats">📁 Select a folder to load existing data.</div>
         </div>
-        
     </div>
     
-    <!-- Footer with Copyright and Ownership Notice -->
     <footer style="text-align: center; padding: 24px; margin-top: 20px; border-top: 1px solid #e0e0e0; background: #f8f9fa;">
-        <div style="max-width: 800px; margin: 0 auto;">
-            <p style="margin: 0 0 8px 0; font-size: 14px; color: #333;">
-                <strong>© 2026 Moses Kipkorir Cheruiyot</strong> | Facebook Post Extractor
-            </p>
-            <p style="margin: 0 0 8px 0; font-size: 12px; color: #666;">
-                Tel. 0114932232| email. cheruiyot171@gmail.com
-            </p>
-            <p style="margin: 0 0 8px 0; font-size: 12px; color: #666;">
-                
-            </p>
-            <p style="margin: 0; font-size: 12px; color: #999;">
-                🔒 Your data never leaves your computer. All processing happens locally in your browser.
-            </p>
-            <p style="margin: 8px 0 0 0; font-size: 11px; color: #bbb;">
-                Version 1.0 | Under active development
-            </p>
-        </div>
+        <p><strong>© 2026 Moses Kipkorir Cheruiyot</strong> | Facebook Post Extractor</p>
+        <p>Tel. 0114932232 | cheruiyot171@gmail.com</p>
+        <p>🔒 Your data never leaves your computer. Unified CSV format.</p>
     </footer>
     
     <script src="{{ url_for('static', filename='js/trackedkeywords.js') }}"></script>
     <script>
-        // ============= FOLDER STORAGE =============
-        let selectedFolderHandle = null;
+        // Use IndexedDB to persist folder permission across page refreshes
+        let folderHandle = null;
+        let db = null;
         
-        // Select folder
+        // Open IndexedDB
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('FolderStorage', 1);
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => resolve(request.result);
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('handles')) {
+                        db.createObjectStore('handles');
+                    }
+                };
+            });
+        }
+        
+        // Save folder handle to IndexedDB
+        async function saveFolderHandle(handle) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('handles', 'readwrite');
+                const store = tx.objectStore('handles');
+                store.put(handle, 'folderHandle');
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+        
+        // Load folder handle from IndexedDB
+        async function loadFolderHandle() {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction('handles', 'readonly');
+                const store = tx.objectStore('handles');
+                const request = store.get('folderHandle');
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+        
+        // Select folder (first time only)
         async function selectFolder() {
             try {
-                const folderHandle = await window.showDirectoryPicker();
-                selectedFolderHandle = folderHandle;
-                localStorage.setItem('selectedFolderName', folderHandle.name);
-                const statusSpan = document.getElementById('folderStatus');
-                statusSpan.innerHTML = `✅ Folder: ${folderHandle.name}`;
-                statusSpan.style.color = '#22543d';
-                await loadExistingData();
-                // Also reload keywords from folder if exists
+                folderHandle = await window.showDirectoryPicker();
+                await saveFolderHandle(folderHandle);
+                document.getElementById('folderStatus').innerHTML = `✅ Folder: ${folderHandle.name}`;
+                await loadStats();
                 if (typeof loadKeywords === 'function') loadKeywords();
             } catch (error) {
-                console.error(error);
-                document.getElementById('folderStatus').innerHTML = '❌ No folder selected';
+                console.error('Folder selection cancelled or error:', error);
             }
         }
         
-        // Load existing data from folder
-        async function loadExistingData() {
-            if (!selectedFolderHandle) return;
+        // Load existing stats from folder
+        async function loadStats() {
+            if (!folderHandle) return;
             try {
-                const postsFile = await selectedFolderHandle.getFileHandle('facebook_posts.csv', { create: false });
-                const content = await readFileContent(postsFile);
-                const posts = parseCSV(content);
-                if (posts.length) displayStatsFromPosts(posts);
-                else document.getElementById('stats').innerHTML = '<p>No posts yet. Save your first post!</p>';
+                const fileHandle = await folderHandle.getFileHandle('facebook_unified.csv', { create: false });
+                const file = await fileHandle.getFile();
+                const content = await file.text();
+                const lines = content.split('\n');
+                if (lines.length < 2) {
+                    document.getElementById('stats').innerHTML = '<p>No posts yet. Save your first post!</p>';
+                    return;
+                }
+                const postCount = lines.length - 1;
+                document.getElementById('stats').innerHTML = `<p>📊 <strong>${postCount}</strong> posts saved in ${folderHandle.name}</p>`;
             } catch (e) {
                 document.getElementById('stats').innerHTML = '<p>No saved posts yet. Click "Save Post" to start.</p>';
             }
         }
         
-        // Read file content
-        async function readFileContent(fileHandle) {
-            const file = await fileHandle.getFile();
-            return await file.text();
-        }
-        
-        // Parse CSV
-        function parseCSV(csvContent) {
-            const lines = csvContent.split('\n');
+        // Parse CSV text to array of objects
+        function parseCSV(content) {
+            const lines = content.split('\n');
             if (lines.length < 2) return [];
             const headers = lines[0].split(',');
             const results = [];
@@ -172,38 +177,31 @@
             return results;
         }
         
-        // Save CSV to file
-        async function saveCSVToFile(filename, data) {
-            if (!selectedFolderHandle) throw new Error('No folder selected');
-            if (!data.length) {
-                const headers = ['post_id','post_date','saved_at','raw_text','location','action_type','people_mentioned','emotion','key_quote','image_url','source'];
-                await writeToFile(filename, headers.join(',')+'\n');
-                return;
-            }
-            const headers = Object.keys(data[0]);
-            const rows = data.map(row => headers.map(h => {
-                let v = row[h] || '';
-                if (typeof v === 'string' && (v.includes(',') || v.includes('"'))) v = `"${v.replace(/"/g, '""')}"`;
-                return v;
-            }).join(','));
-            await writeToFile(filename, [headers.join(','), ...rows].join('\n'));
-        }
-        
-        // Write to file
-        async function writeToFile(filename, content) {
-            const fileHandle = await selectedFolderHandle.getFileHandle(filename, { create: true });
+        // Save data to user's folder
+        async function saveToUserFolder(existingRows, newRow) {
+            if (!folderHandle) throw new Error('No folder selected');
+            
+            // Add new row
+            existingRows.push(newRow);
+            
+            // Convert to CSV
+            const headers = Object.keys(newRow);
+            const rows = existingRows.map(row => 
+                headers.map(h => {
+                    let val = row[h] || '';
+                    if (typeof val === 'string' && (val.includes(',') || val.includes('"'))) {
+                        val = `"${val.replace(/"/g, '""')}"`;
+                    }
+                    return val;
+                }).join(',')
+            );
+            const csvContent = [headers.join(','), ...rows].join('\n');
+            
+            // Write to file
+            const fileHandle = await folderHandle.getFileHandle('facebook_unified.csv', { create: true });
             const writable = await fileHandle.createWritable();
-            await writable.write(content);
+            await writable.write(csvContent);
             await writable.close();
-        }
-        
-        // Extract data from text
-        async function extractDataFromText(postText, imageUrl) {
-            const res = await fetch('/extract_from_text', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({post_text: postText, image_url: imageUrl})
-            });
-            return await res.json();
         }
         
         // Save post
@@ -211,153 +209,142 @@
             const postText = document.getElementById('postText').value;
             const imageUrl = document.getElementById('imageUrl').value;
             const resultDiv = document.getElementById('result');
-            if (!postText.trim()) { resultDiv.innerHTML = '<div class="error">❌ Paste a post first</div>'; return; }
-            if (!selectedFolderHandle) { resultDiv.innerHTML = '<div class="info">📁 First click "Select Save Folder"</div>'; return; }
+            
+            if (!postText.trim()) {
+                resultDiv.innerHTML = '<div class="error">❌ Paste a post first</div>';
+                return;
+            }
+            if (!folderHandle) {
+                resultDiv.innerHTML = '<div class="info">📁 First click "Select Save Folder"</div>';
+                return;
+            }
+            
             resultDiv.innerHTML = '<div class="info">💾 Saving...</div>';
+            
             try {
-                const extracted = await extractDataFromText(postText, imageUrl);
-                let existingPosts = [], existingComments = [];
+                // Extract data from backend
+                const extractResponse = await fetch('/extract_from_text', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({post_text: postText, image_url: imageUrl})
+                });
+                const extracted = await extractResponse.json();
+                
+                // Load existing data
+                let existingPosts = [];
                 try {
-                    const pf = await selectedFolderHandle.getFileHandle('facebook_posts.csv', { create: false });
-                    existingPosts = parseCSV(await readFileContent(pf));
-                } catch(e) {}
-                try {
-                    const cf = await selectedFolderHandle.getFileHandle('facebook_comments.csv', { create: false });
-                    existingComments = parseCSV(await readFileContent(cf));
-                } catch(e) {}
-                const newId = existingPosts.length;
-                const newPost = {
-                    post_id: newId,
+                    const fileHandle = await folderHandle.getFileHandle('facebook_unified.csv', { create: false });
+                    const file = await fileHandle.getFile();
+                    const content = await file.text();
+                    existingPosts = parseCSV(content);
+                } catch (e) {
+                    // No existing file, start fresh
+                    existingPosts = [];
+                }
+                
+                // Prepare comment data
+                const allComments = (extracted.comments || []).map(c => c.comment_text).join(' | ');
+                const allCommenters = (extracted.comments || []).map(c => c.commenter_name).join(' | ');
+                const commentCount = (extracted.comments || []).length;
+                
+                const newRow = {
                     post_date: extracted.post_date,
                     saved_at: new Date().toISOString(),
-                    raw_text: postText.substring(0,3000),
-                    location: extracted.locations,
-                    action_type: extracted.action_type,
-                    people_mentioned: extracted.people_mentioned,
-                    emotion: '',
-                    key_quote: extracted.key_quote,
+                    raw_text: postText.substring(0, 3000),
+                    location: extracted.locations || '',
+                    action_type: extracted.action_type || 'other',
+                    people_mentioned: extracted.people_mentioned || '',
+                    key_quote: extracted.key_quote || '',
+                    comment_count: commentCount,
+                    comments: allComments,
+                    commenters: allCommenters,
                     image_url: imageUrl,
-                    source: extracted.source
+                    source: extracted.source || 'unknown'
                 };
-                existingPosts.push(newPost);
-                (extracted.comments || []).forEach(c => {
-                    existingComments.push({
-                        post_id: newId,
-                        commenter_name: c.commenter_name || '',
-                        comment_text: c.comment_text || '',
-                        comment_date: c.comment_date || '',
-                        sentiment: c.sentiment || 'neutral'
-                    });
-                });
-                await saveCSVToFile('facebook_posts.csv', existingPosts);
-                await saveCSVToFile('facebook_comments.csv', existingComments);
-                const warn = (!extracted.post_date || extracted.post_date === '❌ Not detected') ? '<div style="background:#fff3cd; padding:10px; margin-top:10px; border-left:4px solid #ffc107;">⚠️ No date detected. Facebook usually shows "14h", "Yesterday", or "April 28 at 5:40 AM".</div>' : '';
+                
+                await saveToUserFolder(existingPosts, newRow);
+                await loadStats();
+                
+                const warn = (!extracted.post_date || extracted.post_date === '❌ Not detected') 
+                    ? '<div style="background:#fff3cd; padding:10px; margin-top:10px; border-left:4px solid #ffc107;">⚠️ No date detected. Facebook shows dates like "2h ago", "Yesterday", or "April 28 at 5:40 AM".</div>' 
+                    : '';
+                
                 resultDiv.innerHTML = `
-                    <div class="success" style="background: #c6f6d5; color: #22543d; padding: 12px; border-radius: 8px; margin-bottom: 12px;">✅ Post saved!</div>
-                    <div class="extracted" style="background: #f7fafc; padding: 16px; border-radius: 12px;">
+                    <div class="success">✅ Post saved to ${folderHandle.name}/facebook_unified.csv</div>
+                    <div class="extracted">
                         📅 Date: <strong>${extracted.post_date || '—'}</strong><br>
                         📍 Location: ${extracted.locations || '—'}<br>
-                        🏷️ Action: <span style="background: #667eea; color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px;">${extracted.action_type}</span><br>
+                        🏷️ Action: <span class="action-badge">${extracted.action_type}</span><br>
                         👥 People: ${extracted.people_mentioned || '—'}<br>
                         💬 Key quote: "${extracted.key_quote || ''}"<br>
-                        💬 Comments found: ${(extracted.comments || []).length}<br>
-                        📁 Folder: ${selectedFolderHandle.name}
+                        💬 Comments found: ${commentCount}<br>
+                        📁 Total posts in CSV: ${existingPosts.length + 1}
                     </div>
                     ${warn}
                 `;
                 document.getElementById('postText').value = '';
                 document.getElementById('imageUrl').value = '';
-                displayStatsFromPosts(existingPosts);
-            } catch(e) {
-                resultDiv.innerHTML = `<div class="error" style="background: #fed7d7; color: #742a2a; padding: 12px; border-radius: 8px;">❌ ${e.message}</div>`;
+                
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="error">❌ ${error.message}</div>`;
             }
-        }
-        
-        // Display statistics
-        function displayStatsFromPosts(posts) {
-            const statsDiv = document.getElementById('stats');
-            if (!posts.length) { statsDiv.innerHTML = '<p>No posts yet.</p>'; return; }
-            const actionCounts = {};
-            let withDate = 0, withoutDate = 0;
-            posts.forEach(p => {
-                const a = p.action_type || 'other';
-                actionCounts[a] = (actionCounts[a] || 0) + 1;
-                if (p.post_date && p.post_date !== '' && p.post_date !== '❌ Not detected') withDate++;
-                else withoutDate++;
-            });
-            statsDiv.innerHTML = `
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px; margin-bottom: 20px;">
-                    <div style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 16px; border-radius: 12px; text-align: center;">
-                        <div style="font-size: 28px; font-weight: bold; color: #667eea;">${posts.length}</div>
-                        <div style="font-size: 12px; color: #666;">Total Posts</div>
-                    </div>
-                    <div style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 16px; border-radius: 12px; text-align: center;">
-                        <div style="font-size: 28px; font-weight: bold; color: #48bb78;">${withDate}</div>
-                        <div style="font-size: 12px; color: #666;">With Dates</div>
-                    </div>
-                    <div style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); padding: 16px; border-radius: 12px; text-align: center;">
-                        <div style="font-size: 28px; font-weight: bold; color: #ed8936;">${withoutDate}</div>
-                        <div style="font-size: 12px; color: #666;">Missing Dates</div>
-                    </div>
-                </div>
-                <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid #e0e0e0;">
-                    <strong>📍 Actions detected:</strong>
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">
-                        ${Object.entries(actionCounts).map(([a,c]) => `<span style="background: #e0e7ff; color: #3730a3; padding: 4px 12px; border-radius: 20px; font-size: 12px;">${a.replace(/_/g,' ')}: ${c}</span>`).join('')}
-                    </div>
-                </div>
-            `;
         }
         
         // Debug date extraction
         async function debugDate() {
             const postText = document.getElementById('postText').value;
             const resultDiv = document.getElementById('result');
-            if (!postText.trim()) { resultDiv.innerHTML = '<div class="error">❌ Paste a post first</div>'; return; }
+            if (!postText.trim()) {
+                resultDiv.innerHTML = '<div class="error">❌ Paste a post first</div>';
+                return;
+            }
             resultDiv.innerHTML = '<div class="info">🔍 Testing...</div>';
-            const res = await fetch('/debug_date', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({post_text:postText}) });
-            const data = await res.json();
+            const response = await fetch('/debug_date', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({post_text: postText})
+            });
+            const data = await response.json();
             resultDiv.innerHTML = `
-                <div class="extracted" style="background: #f7fafc; padding: 16px; border-radius: 12px;">
+                <div class="extracted">
                     <strong>🔍 Date extraction debug</strong><br>
                     📅 Extracted: <strong>${data.extracted_date || 'NOT FOUND'}</strong><br>
-                    📝 First lines:<br><code style="font-size:11px; display: block; background: #f0f0f0; padding: 8px; margin-top: 5px;">${(data.raw_text_preview || '').replace(/</g, '&lt;')}</code><br>
-                    💡 Tip: Facebook dates look like "14h", "Yesterday", "April 28 at 5:40 AM"
+                    📝 First lines:<br><code style="font-size:11px; display:block; background:#f0f0f0; padding:8px; margin-top:5px;">${(data.raw_text_preview || '').substring(0, 300)}</code>
                 </div>
             `;
         }
         
-        // Advanced date test
-        async function testNewDateParser() {
-            const postText = document.getElementById('postText').value;
-            const resultDiv = document.getElementById('result');
-            if (!postText.trim()) { resultDiv.innerHTML = '<div class="error">❌ Paste a post first</div>'; return; }
-            resultDiv.innerHTML = '<div class="info">🧪 Testing advanced parser...</div>';
-            const res = await fetch('/test_date_extraction', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({post_text:postText}) });
-            const data = await res.json();
-            const ok = data.success ? '✅ Date found' : '❌ No date detected';
-            resultDiv.innerHTML = `
-                <div class="extracted" style="background: #f7fafc; padding: 16px; border-radius: 12px;">
-                    <strong>🧪 Advanced date test</strong><br>
-                    ${ok}<br>
-                    📅 Line‑based: ${data.line_based_extraction || '—'}<br>
-                    📅 Regex: ${data.regex_extraction || '—'}<br>
-                    <strong>📝 First 5 lines:</strong><br><code style="font-size:11px; display: block; background: #f0f0f0; padding: 8px; margin-top: 5px;">${(data.first_5_lines || []).map(l => '• '+l).join('<br>')}</code>
-                </div>
-            `;
+        // Restore folder on page load
+        async function restoreFolder() {
+            try {
+                const savedHandle = await loadFolderHandle();
+                if (savedHandle) {
+                    // Verify permission still exists
+                    const permission = await savedHandle.queryPermission({ mode: 'readwrite' });
+                    if (permission === 'granted') {
+                        folderHandle = savedHandle;
+                        document.getElementById('folderStatus').innerHTML = `✅ Folder: ${folderHandle.name} (restored)`;
+                        await loadStats();
+                        if (typeof loadKeywords === 'function') loadKeywords();
+                    } else {
+                        document.getElementById('folderStatus').innerHTML = '📁 Click button to select folder';
+                    }
+                } else {
+                    document.getElementById('folderStatus').innerHTML = '📁 Click button to select folder';
+                }
+            } catch (e) {
+                console.error('Restore failed:', e);
+                document.getElementById('folderStatus').innerHTML = '📁 Click button to select folder';
+            }
         }
         
         // Event listeners
         document.getElementById('saveBtn').addEventListener('click', savePost);
         document.getElementById('selectFolderBtn').addEventListener('click', selectFolder);
         document.getElementById('debugBtn').addEventListener('click', debugDate);
-        document.getElementById('testDateBtn').addEventListener('click', testNewDateParser);
         
-        // Restore previous folder selection hint
-        (async () => {
-            const saved = localStorage.getItem('selectedFolderName');
-            if (saved) document.getElementById('folderStatus').innerHTML = `📁 Previously used: ${saved} (click button to reselect)`;
-        })();
+        // Initialize
+        restoreFolder();
     </script>
 </body>
 </html>
